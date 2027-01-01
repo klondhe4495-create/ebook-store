@@ -1,0 +1,112 @@
+
+<!DOCTYPE html>
+<html lang="mr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Ebook Store Admin</title>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<style>
+body{font-family:Arial;background:#f3f4f6;margin:0;padding:20px}
+.container{max-width:650px;margin:auto;background:white;padding:22px;border-radius:12px}
+input,textarea,button{width:100%;padding:12px;margin:8px 0;box-sizing:border-box}
+button{background:#176b45;color:white;border:0;border-radius:6px;font-weight:bold}
+h2{color:#176b45}
+.book{border:1px solid #ddd;padding:12px;margin:10px 0;border-radius:8px}
+</style>
+</head>
+<body>
+<div class="container">
+<h2>📚 Ebook Store Admin</h2>
+
+<section id="login">
+<h3>Admin Login</h3>
+<input id="email" type="email" placeholder="Admin Email">
+<input id="password" type="password" placeholder="Password">
+<button onclick="login()">Login</button>
+<p id="message"></p>
+</section>
+
+<section id="panel" hidden>
+<h3>नवीन ई-बुक जोडा</h3>
+<input id="title" placeholder="Book Name">
+<textarea id="description" placeholder="Description"></textarea>
+<input id="price" type="number" placeholder="Price ₹">
+<label>Cover Image</label>
+<input id="cover" type="file" accept="image/*">
+<label>PDF File</label>
+<input id="pdf" type="file" accept="application/pdf">
+<button onclick="addBook()">Add Book</button>
+<button onclick="logout()">Logout</button>
+<h3>तुमची पुस्तके</h3>
+<div id="books"></div>
+</section>
+</div>
+
+<script>
+const SUPABASE_URL = "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2";
+const SUPABASE_KEY = "sb_publishable_NMBxqnb-BAZYrUtzzSPlfA__hlwIvl2";
+const db = supabase.createClient(SUPABASE_URL,SUPABASE_KEY);
+
+async function login(){
+ const {error}=await db.auth.signInWithPassword({
+  email:document.getElementById("email").value,
+  password:document.getElementById("password").value
+ });
+ if(error){alert(error.message);return;}
+ document.getElementById("login").hidden=true;
+ document.getElementById("panel").hidden=false;
+ loadBooks();
+}
+async function logout(){
+ await db.auth.signOut();
+ location.reload();
+}
+async function addBook(){
+ const title=document.getElementById("title").value.trim();
+ const description=document.getElementById("description").value;
+ const price=Number(document.getElementById("price").value);
+ const cover=document.getElementById("cover").files[0];
+ const pdf=document.getElementById("pdf").files[0];
+ if(!title || !price || !pdf){alert("नाव, किंमत आणि PDF आवश्यक आहे.");return;}
+ try{
+  const pdfPath=crypto.randomUUID()+".pdf";
+  const {error:pe}=await db.storage.from("ebooks").upload(pdfPath,pdf);
+  if(pe) throw pe;
+  let coverUrl="";
+  if(cover){
+   const coverPath=crypto.randomUUID()+"-"+cover.name;
+   const {error:ce}=await db.storage.from("covers").upload(coverPath,cover);
+   if(ce) throw ce;
+   coverUrl=coverPath;
+  }
+  const {error}=await db.from("books").insert({
+   title,description,price,cover_url:coverUrl,
+   pdf_path:pdfPath,is_published:false
+  });
+  if(error) throw error;
+  alert("ई-बुक जोडले गेले!");
+  loadBooks();
+ }catch(e){alert(e.message);}
+}
+async function loadBooks(){
+ const {data,error}=await db.from("books").select("*").order("created_at",{ascending:false});
+ if(error){alert(error.message);return;}
+ document.getElementById("books").innerHTML="";
+ data.forEach(b=>{
+  const item=document.createElement("div");
+  item.className="book";
+  item.textContent=b.title+" — ₹"+b.price+" — "+(b.is_published?"Published":"Draft");
+  document.getElementById("books").appendChild(item);
+ });
+}
+db.auth.getSession().then(({data})=>{
+ if(data.session){
+  document.getElementById("login").hidden=true;
+  document.getElementById("panel").hidden=false;
+  loadBooks();
+ }
+});
+</script>
+</body>
+</html>
